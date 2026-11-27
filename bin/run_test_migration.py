@@ -80,8 +80,19 @@ def main():
         sys.exit(1)
     job = created["job"]
     confirmed = call(base, token, f"/confirm/{job['id']}", {"confirmation_secret": created["confirmation_secret"]})
-    status = confirmed["job"].get("result", {}).get("status", [])
-    pending = [row["migration"] for row in status if not row.get("applied")]
+    result = confirmed["job"].get("result", {})
+    if result.get("truncated"):
+        print(f"Status check failed: server returned truncated result ({result.get('summary', '')[:100]}...)")
+        sys.exit(1)
+
+    if "pending" in result and isinstance(result["pending"], list):
+        pending = result["pending"]
+    elif "status" in result and isinstance(result["status"], list):
+        pending = [row["migration"] for row in result["status"] if not row.get("applied")]
+    else:
+        print(f"Status check failed: server result missing 'pending' and 'status' keys (keys found: {list(result.keys())})")
+        sys.exit(1)
+
     print(f"Pending migrations ({env}): {pending if pending else 'none'}")
 
     if status_only or not pending:
